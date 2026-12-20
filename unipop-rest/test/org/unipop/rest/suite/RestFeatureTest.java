@@ -4,15 +4,26 @@ import com.google.inject.AbstractModule;
 import com.google.inject.Guice;
 import com.google.inject.Stage;
 import io.cucumber.guice.CucumberModules;
-import io.cucumber.junit.Cucumber;
-import io.cucumber.junit.CucumberOptions;
 import org.apache.tinkerpop.gremlin.features.AbstractGuiceFactory;
 import org.apache.tinkerpop.gremlin.features.World;
-import org.junit.runner.RunWith;
+import org.junit.platform.suite.api.ConfigurationParameter;
+import org.junit.platform.suite.api.IncludeEngines;
+import org.junit.platform.suite.api.SelectClasspathResource;
+import org.junit.platform.suite.api.Suite;
 
-@RunWith(Cucumber.class)
-@CucumberOptions(
-        tags = "not @GraphComputerOnly " +
+import static io.cucumber.junit.platform.engine.Constants.FILTER_TAGS_PROPERTY_NAME;
+import static io.cucumber.junit.platform.engine.Constants.GLUE_PROPERTY_NAME;
+import static io.cucumber.junit.platform.engine.Constants.OBJECT_FACTORY_PROPERTY_NAME;
+import static io.cucumber.junit.platform.engine.Constants.PLUGIN_PROPERTY_NAME;
+
+@Suite
+@IncludeEngines("cucumber")
+@SelectClasspathResource("org/apache/tinkerpop/gremlin/test/features")
+@ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "org.apache.tinkerpop.gremlin.features")
+@ConfigurationParameter(key = OBJECT_FACTORY_PROPERTY_NAME, value = "org.unipop.rest.suite.RestFeatureTest$RestGuiceFactory")
+@ConfigurationParameter(key = PLUGIN_PROPERTY_NAME, value = "progress, junit:target/cucumber.xml")
+@ConfigurationParameter(key = FILTER_TAGS_PROPERTY_NAME, value =
+        "not @GraphComputerOnly " +
                 "and not @AllowNullPropertyValues " +
                 "and not @MultiProperties " +
                 "and not @MetaProperties " +
@@ -23,11 +34,7 @@ import org.junit.runner.RunWith;
                 "and not @AllowSetPropertyValues " +
                 "and not @AllowMapPropertyValues " +
                 "and not @AllowUUIDPropertyValues " +
-                "and not @AllowDateTimePropertyValues",
-        glue = { "org.apache.tinkerpop.gremlin.features" },
-        objectFactory = RestFeatureTest.RestGuiceFactory.class,
-        features = { "classpath:/org/apache/tinkerpop/gremlin/test/features" },
-        plugin = { "progress", "junit:target/cucumber.xml" })
+                "and not @AllowDateTimePropertyValues")
 public class RestFeatureTest {
 
     public static final class RestGuiceFactory extends AbstractGuiceFactory {

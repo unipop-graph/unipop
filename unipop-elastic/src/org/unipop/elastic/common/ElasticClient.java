@@ -14,15 +14,15 @@ import co.elastic.clients.elasticsearch.core.bulk.BulkOperation;
 import co.elastic.clients.elasticsearch.indices.CreateIndexRequest;
 import co.elastic.clients.json.jackson.JacksonJsonpMapper;
 import co.elastic.clients.transport.ElasticsearchTransport;
-import co.elastic.clients.transport.rest_client.RestClientTransport;
-import org.apache.http.HttpHost;
+import co.elastic.clients.transport.rest5_client.Rest5ClientTransport;
+import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
 import org.apache.tinkerpop.gremlin.structure.Element;
-import org.elasticsearch.client.RestClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -32,12 +32,12 @@ public class ElasticClient {
 
     private final static Logger logger = LoggerFactory.getLogger(ElasticClient.class);
 
-    /** Dynamic template that maps every string field as a non-analyzed keyword (ES 8 form). */
+    /** Dynamic template that maps every string field as a non-analyzed keyword (ES 8+/9 form). */
     private static final String KEYWORD_DYNAMIC_TEMPLATE =
             "{\"dynamic_templates\":[{\"strings_as_keyword\":{\"match_mapping_type\":\"string\"," +
             "\"mapping\":{\"type\":\"keyword\"}}}]}";
 
-    private final RestClient restClient;
+    private final Rest5Client restClient;
     private final ElasticsearchTransport transport;
     private final ElasticsearchClient client;
 
@@ -45,9 +45,9 @@ public class ElasticClient {
     private Map<DocumentIdentifier, BulkOperation> bulk;
 
     public ElasticClient(List<String> addresses) {
-        HttpHost[] hosts = addresses.stream().map(HttpHost::create).toArray(HttpHost[]::new);
-        this.restClient = RestClient.builder(hosts).build();
-        this.transport = new RestClientTransport(restClient, new JacksonJsonpMapper());
+        List<URI> hosts = addresses.stream().map(URI::create).toList();
+        this.restClient = Rest5Client.builder(hosts).build();
+        this.transport = new Rest5ClientTransport(restClient, new JacksonJsonpMapper());
         this.client = new ElasticsearchClient(transport);
     }
 

@@ -172,15 +172,15 @@ public class UniGraph implements Graph {
         if(configuration.containsKey("propertySchemas")){
             Stream.of(configuration.getStringArray("propertiesSchemas")).map(classString -> {
                 try {
-                    return ((PropertySchema.PropertySchemaBuilder) Class.forName(classString).newInstance());
-                } catch (InstantiationException | IllegalAccessException | ClassNotFoundException e) {
+                    return ((PropertySchema.PropertySchemaBuilder) Class.forName(classString).getDeclaredConstructor().newInstance());
+                } catch (ReflectiveOperationException e) {
                     throw new IllegalArgumentException("class: " + classString + " not found");
                 }
             }).forEach(thirdPartyPropertySchemas::add);
         }
 
         String traversalFilter = configuration.getString("traversalFilter", DefaultTraversalFilter.class.getCanonicalName());
-        TraversalFilter filter = Class.forName(traversalFilter).asSubclass(TraversalFilter.class).newInstance();
+        TraversalFilter filter = Class.forName(traversalFilter).asSubclass(TraversalFilter.class).getDeclaredConstructor().newInstance();
 
                 String configurationControllerManagerName = configuration.getString("controllerManager", ConfigurationControllerManager.class.getCanonicalName().toString());
         ControllerManager configurationControllerManager = Class.forName(configurationControllerManagerName)
@@ -284,12 +284,12 @@ public class UniGraph implements Graph {
         if (transactional) tx().readWrite();
     }
 
-    private StrategyProvider determineStrategyProvider(Configuration configuration) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
+    private StrategyProvider determineStrategyProvider(Configuration configuration) throws ReflectiveOperationException {
         StrategyProvider strategyProvider = (StrategyProvider) configuration.getProperty("strategyProvider");
         if (strategyProvider == null) {
             String strategyRegistrarClass = configuration.getString("strategyRegistrarClass");
             if (StringUtils.isNotBlank(strategyRegistrarClass)) {
-                strategyProvider = (StrategyProvider) Class.forName(strategyRegistrarClass).newInstance();
+                strategyProvider = (StrategyProvider) Class.forName(strategyRegistrarClass).getDeclaredConstructor().newInstance();
             }
         }
 

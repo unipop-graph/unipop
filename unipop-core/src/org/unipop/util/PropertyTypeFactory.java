@@ -16,9 +16,9 @@ public class PropertyTypeFactory {
         propertyTypes = new HashSet<>();
         for (String type : types) {
             try {
-                PropertyType propertyType = Class.forName(type).asSubclass(PropertyType.class).newInstance();
+                PropertyType propertyType = Class.forName(type).asSubclass(PropertyType.class).getDeclaredConstructor().newInstance();
                 propertyTypes.add(propertyType);
-            } catch (InstantiationException | IllegalAccessException | ClassNotFoundException e) {
+            } catch (ReflectiveOperationException e) {
                 throw new IllegalArgumentException("class: '" + type + "' not found");
             }
         }

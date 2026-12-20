@@ -1,3 +1,84 @@
+# Modernization: Java 21, latest stable dependencies (December 2026)
+
+All dependency and plugin versions now live in the root `pom.xml` (`<properties>` +
+`<dependencyManagement>`, BOMs for JUnit, Testcontainers, Jackson and the embedded-Postgres
+binaries); module poms declare artifacts without versions.
+
+| Area | Before | After | Notes |
+|---|---|---|---|
+| Java baseline | 17 | **21** | jOOQ 3.20+ (OSS) requires Java 21. Enforcer: Java `[21,)`, Maven `[3.9,)`. |
+| Maven | system 3.9 | **wrapper 3.10.3** (`./mvnw`) | `mise.toml` pins a Temurin 21 JDK. |
+| TinkerPop | 3.8.1 | **3.8.3** | 4.0 is still beta. |
+| Elasticsearch client / test server | 8.15.3 | **9.6.0** | Legacy low-level `RestClient` → `Rest5Client` (bundled with the 9.x client); `elasticsearch-rest-client` dropped. ES 9 removed `from/to` on range queries. |
+| Testcontainers | 1.20.4 | **2.0.5** | Module renamed `testcontainers-elasticsearch`. |
+| Unirest | `com.mashape.unirest` 1.4.9 | **`com.konghq:unirest-java-core` 4.13.3** | Package `kong.unirest.core`; `BaseRequest` → `HttpRequest<?>`. |
+| commons-lang | 2.6 | **commons-lang3 3.22 + commons-text 1.15** | Levenshtein moved to commons-text. |
+| Cucumber / Guice | 7.21.1 / 4.2.3 | **8.1.0 / 7.0.0** | Feature runners moved from the deprecated-for-removal JUnit 4 `Cucumber` runner to the JUnit Platform `@Suite` engine; JUnit 4 structure suites run on the vintage engine (JUnit 6.1.3). |
+| jOOQ | 3.19.15 | **3.21.10** | `DefaultExecuteListener` → `ExecuteListener` (default methods). |
+| Others | | | Postgres JDBC 42.7.15, SQLite 3.55.0.0, DBCP2 2.14.0, Guava 33.8.0, Jackson 2.23.1, slf4j 2.0.20, collections4 4.6.0, org.json 20261213, JUnit 4.13.2, embedded-postgres 2.2.3 (Postgres 19 binaries); all Maven plugins to latest. |
+
+Build and test fixes made along the way:
+
+- **Seven JDBC test classes never ran**: they existed but were missing from surefire's
+  `<includes>` (`JdbcCollectionCompareTest`, `JdbcUnionTest`, `JdbcUnboundedAdjacencyTest`,
+  `JdbcJoinPushdownTest`, `TranslatorAliasTest`, `JdbcProfileTest`, `JdbcRangePushdownTest`).
+  They are wired in and pass (55 tests).
+- **Postgres binaries were pinned to `darwin-arm64v8` 16.4**, so Linux silently fell back to the
+  transitive 14.10 build. The binaries BOM now gives every platform the same Postgres release.
+- **Docker settings were Docker Desktop-only**: the hard-coded `DOCKER_HOST`
+  (`~/.docker/run/docker.sock`) and `-Dapi.version=1.41` are gone; Testcontainers 2 auto-detects.
+- **Ryuk re-enabled.** With Ryuk off, a fork that died without its shutdown hook stranded the ES
+  container on the fixed host port 9200, and every later suite failed with "port is already allocated".
+- **`RestGraphProvider` leaked a REST client per scenario** (never closed), exhausting native
+  threads on hosts with a modest per-process task limit.
+- **Non-terminating scenarios excluded on ES / REST / integration** (`g_V_playlist_paths` and the
+  nested named-loop `g_VX6X_repeatXa_bothXcreatedX_simplePath...`), as the JDBC suite already did.
+  On TinkerPop 3.8.3 the latter no longer fails fast and expands to millions of traversers (heap OOM).
+- New knobs: `-Dunipop.es.heap=512m` (Testcontainers pins a 2 GB ES heap), `-Dunipop.es.image=...`,
+  `-Dunipop.es.startup.timeout=<s>` (default 180; ES 9 boots slower than 8), `-Dunipop.fork.timeout=<s>`.
+- Deprecated APIs removed: `Class.newInstance()`, `BasicDataSource.setMaxWaitMillis`,
+  `traversal().withEmbedded(graph)`, `NumberUtils.isNumber`, `StringUtils.getLevenshteinDistance`.
+
+### Parity (before → after, same machine)
+
+Measured on one Linux VM (2 vCPU, 3.8 GB RAM) with Docker 29 and `-Dunipop.es.heap=512m`.
+Scenario counts come from Cucumber's own `target/cucumber.xml` (the JUnit Platform engine
+reports filtered scenarios to surefire as skipped, so surefire's totals differ).
+
+| Suite | Before (Java 17, TP 3.8.1, ES 8.15) | After (Java 21, TP 3.8.3, ES 9.6) |
+|---|---|---|
+| `unipop-core` unit | 18/18 | 18/18 |
+| `unipop-jdbc` focused tests | 85 run, all pass (7 classes never ran) | **140 run, all pass** (22 classes) |
+| `unipop-jdbc` feature (scenarios) | 1851 / 1884 pass | **1875 / 1915** — 0 regressions; 31 new 3.8.3 scenarios (24 pass, 7 `mergeV`/`mergeE` `onMatch` fail) |
+| `unipop-jdbc` structure | 915 run, 30 F / 16 E | identical |
+| `unipop-elastic` smoke | 1/1 | 1/1 |
+| `unipop-elastic` feature | 1000 / 1913 pass | **1006 / 1942** |
+| `unipop-elastic` structure | 326 pass / 805 | 317 pass / 805 |
+| `unipop-rest` feature | crashed: heap OOM + leaked ES container (≈662 / 1913 recorded on macOS) | **1713 / 1942**, completes in 15 min |
+| `unipop-test` feature (federated) | 461 / 1913, cut off by the 1200 s fork timeout | **484 / 1942**, 0 regressions, completes |
+| `MultiFieldTests` | 0/5 (known, `name_age` on ES) | 0/5 (unchanged) |
+
+The ES feature and structure suites are nondeterministic on both versions: across runs ~120-140
+scenarios flip in each direction with identical signatures (`expected:<2> but was:<1>`,
+`NoSuchElementException`, `IndexOutOfBoundsException` right after a load), i.e. documents not yet
+visible to the read. The net counts above are the meaningful comparison.
+
+REST regressions found and fixed during the upgrade (both covered by `TemplateRequestTest`):
+- jmustache ≥ 1.15 follows the Mustache spec for standalone partials, which dropped the newline
+  after every bulk document, so ES rejected each `_bulk` body (no data was ever written). The bulk
+  partial is now loaded with a guaranteed trailing newline; the action line's missing `}` in
+  `bulk.mustache` (tolerated by ES) is also fixed.
+- `baseUrl` ending in `/` + a template url starting with `/` produced `//vertex/_refresh`, which
+  ES 9 no longer routes. URLs are now joined with exactly one slash.
+- Unirest 4 core ships no JSON engine: `unirest-modules-jackson` is required for `JsonNode`.
+
+Test-harness fix: `ElasticGraphProvider` started Elasticsearch in its static initializer. Under the
+JUnit Platform, surefire discovers tests inside the Maven JVM, so discovery started a container
+there that held host port 9200 for the whole build and every fork failed. ES now starts lazily on
+first use.
+
+---
+
 # Migration: TinkerPop 3.3.0 → 3.8.1 and Java 8 → Java 17
 
 This document records the upgrade of Unipop to Apache TinkerPop **3.8.1** on **Java 17**.

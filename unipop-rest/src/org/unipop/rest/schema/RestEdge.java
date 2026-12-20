@@ -1,6 +1,6 @@
 package org.unipop.rest.schema;
 
-import com.mashape.unirest.request.BaseRequest;
+import kong.unirest.core.HttpRequest;
 import org.apache.tinkerpop.gremlin.structure.Direction;
 import org.apache.tinkerpop.gremlin.structure.Edge;
 import org.apache.tinkerpop.gremlin.structure.Vertex;
@@ -61,7 +61,7 @@ public class RestEdge extends AbstractRestSchema<Edge> implements RestEdgeSchema
     }
 
     @Override
-    public BaseRequest getSearch(SearchVertexQuery query) {
+    public HttpRequest<?> getSearch(SearchVertexQuery query) {
         int limit = query.getOrders() == null || query.getOrders().size() > 0 ? -1 : query.getLimit();
         PredicatesHolder edgePredicates = this.toPredicates(query.getPredicates());
         PredicatesHolder vertexPredicates = this.getVertexPredicates(query.getVertices(), query.getDirection());
@@ -82,7 +82,7 @@ public class RestEdge extends AbstractRestSchema<Edge> implements RestEdgeSchema
     }
 
     @Override
-    public BaseRequest addElement(Edge element) throws NoSuchElementException{
+    public HttpRequest<?> addElement(Edge element) throws NoSuchElementException{
         Map<String, Object> outVertexFields = outVertexSchema.toFields(element.outVertex());
         Map<String, Object> inVertexFields = inVertexSchema.toFields(element.inVertex());
         Map<String, Object> fields = toFields(element);

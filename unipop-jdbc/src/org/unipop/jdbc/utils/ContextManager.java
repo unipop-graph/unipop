@@ -90,7 +90,7 @@ public class ContextManager {
         // because every graph builds its own pool: raising it multiplies across graphs and runs the server
         // out of max_connections instead.
         if (maxConnections > 0) ds.setMaxTotal(maxConnections);
-        ds.setMaxWaitMillis(connectionWaitMillis);
+        ds.setMaxWait(java.time.Duration.ofMillis(connectionWaitMillis));
         // maxWaitMillis bounds waiting for a *connection*, not waiting for a *row lock*. Holding a
         // transaction open means another writer can now block on our uncommitted rows indefinitely —
         // notably an "insert .. on conflict do nothing" of a key we inserted but have not committed, which

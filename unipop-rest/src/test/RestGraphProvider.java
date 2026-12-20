@@ -1,6 +1,5 @@
 package test;
 
-import com.mashape.unirest.http.Unirest;
 import org.apache.commons.configuration2.Configuration;
 import org.apache.tinkerpop.gremlin.LoadGraphWith;
 import org.apache.tinkerpop.gremlin.structure.Graph;
@@ -17,9 +16,15 @@ public class RestGraphProvider extends ElasticGraphProvider {
 
     @Override
     public void loadGraphData(Graph graph, LoadGraphWith loadGraphWith, Class testClass, String testName) {
+        // One short-lived client per load: close it, or every scenario leaks the low-level REST
+        // client's I/O reactor threads (~1 per core + 1) until the JVM hits its thread limit.
         ElasticClient client = new ElasticClient(Collections.singletonList("http://localhost:9200"));
-        client.validateIndex("edge");
-        client.validateIndex("vertex");
+        try {
+            client.validateIndex("edge");
+            client.validateIndex("vertex");
+        } finally {
+            client.close();
+        }
         super.loadGraphData(graph, loadGraphWith, testClass, testName);
     }
 

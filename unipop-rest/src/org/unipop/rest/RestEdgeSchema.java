@@ -1,6 +1,6 @@
 package org.unipop.rest;
 
-import com.mashape.unirest.request.BaseRequest;
+import kong.unirest.core.HttpRequest;
 import org.apache.tinkerpop.gremlin.structure.Edge;
 import org.unipop.query.search.SearchVertexQuery;
 import org.unipop.schema.element.EdgeSchema;
@@ -15,5 +15,5 @@ public interface RestEdgeSchema extends RestSchema<Edge>, EdgeSchema{
      * @param query The search vertex query
      * @return A HTTP request
      */
-    BaseRequest getSearch(SearchVertexQuery query);
+    HttpRequest<?> getSearch(SearchVertexQuery query);
 }

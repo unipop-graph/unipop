@@ -48,7 +48,7 @@ public class RestSourceProvider implements SourceProvider{
             JSONArray builderNames = configuration.getJSONArray("builders");
             for (int i = 0; i < builderNames.length(); i++) {
                 String builderName = builderNames.getString(i);
-                builders.add(Class.forName(builderName).asSubclass(Matcher.MatcherBuilder.class).newInstance());
+                builders.add(Class.forName(builderName).asSubclass(Matcher.MatcherBuilder.class).getDeclaredConstructor().newInstance());
             }
         }
         this.complexTranslator = new MatcherHolder(configuration, builders);

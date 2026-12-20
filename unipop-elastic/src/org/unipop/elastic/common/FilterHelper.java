@@ -163,7 +163,8 @@ public class FilterHelper {
                 List items = (List) value;
                 Object firstItem = items.get(0);
                 Object secondItem = items.get(1);
-                return RangeQuery.of(r -> r.untyped(u -> u.field(key).from(JsonData.of(firstItem)).to(JsonData.of(secondItem))))._toQuery();
+                // ES 9 removed from/to; inside() is exclusive on both ends (TinkerPop / Date.inside).
+                return RangeQuery.of(r -> r.untyped(u -> u.field(key).gt(JsonData.of(firstItem)).lt(JsonData.of(secondItem))))._toQuery();
             default:
                 throw new IllegalArgumentException("predicate not supported in has step: " + predicateString);
         }

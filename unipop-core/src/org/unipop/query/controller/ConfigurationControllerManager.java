@@ -52,7 +52,7 @@ public class ConfigurationControllerManager implements ControllerManager {
                 String providerClass = providerConfig.getString("class");
                 SourceProvider sourceProvider = null;
                 try {
-                    sourceProvider = Class.forName(providerClass).asSubclass(SourceProvider.class).newInstance();
+                    sourceProvider = Class.forName(providerClass).asSubclass(SourceProvider.class).getDeclaredConstructor().newInstance();
                     PropertySchemaFactory.build(sourceProvider.providerBuilders(), thirdPartyPropertySchemas);
                     Set<UniQueryController> controllers = sourceProvider.init(graph, providerConfig, filter);
                     this.controllers.addAll(controllers);

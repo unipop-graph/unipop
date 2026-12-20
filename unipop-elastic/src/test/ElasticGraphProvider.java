@@ -15,12 +15,17 @@ public class ElasticGraphProvider extends UnipopGraphProvider {
 
     private static final Class<?> SERVER;
 
+    // Resolve the test-jar's server class only; do NOT start the container here. Under the JUnit
+    // Platform, surefire discovers tests inside the Maven JVM, and the vintage engine builds the
+    // TinkerPop structure-suite runner (which instantiates this provider) during discovery. An eager
+    // start in <clinit> therefore launched an ES container in the Maven JVM that held host port 9200
+    // for the whole build, so every test fork failed with "port is already allocated". The server's
+    // accessors (getHttpAddress/getClient/deleteAllIndices) start it lazily on first real use.
     static {
         try {
             SERVER = Class.forName("org.unipop.elastic.suite.EmbeddedElasticsearchServer");
-            SERVER.getMethod("ensureStarted").invoke(null);
         } catch (final ReflectiveOperationException e) {
-            throw new IllegalStateException("Could not start Testcontainers Elasticsearch for tests", e);
+            throw new IllegalStateException("Elasticsearch test server class not on the classpath", e);
         }
     }
 
