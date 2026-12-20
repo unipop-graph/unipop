@@ -1,8 +1,8 @@
 package org.unipop.rest;
 
-import com.mashape.unirest.http.HttpResponse;
-import com.mashape.unirest.http.JsonNode;
-import com.mashape.unirest.request.BaseRequest;
+import kong.unirest.core.HttpResponse;
+import kong.unirest.core.JsonNode;
+import kong.unirest.core.HttpRequest;
 import org.apache.tinkerpop.gremlin.structure.Element;
 import org.unipop.query.predicates.PredicateQuery;
 import org.unipop.query.search.SearchQuery;
@@ -22,7 +22,7 @@ public interface RestSchema<E extends Element> extends ElementSchema<E> {
      * @param query The search query
      * @return A HTTP request
      */
-    BaseRequest getSearch(SearchQuery<E> query);
+    HttpRequest<?> getSearch(SearchQuery<E> query);
 
     /**
      * Returns a list of elements
@@ -38,12 +38,12 @@ public interface RestSchema<E extends Element> extends ElementSchema<E> {
      * @return An insert request
      * @throws NoSuchElementException
      */
-    BaseRequest addElement(E element) throws NoSuchElementException;
+    HttpRequest<?> addElement(E element) throws NoSuchElementException;
 
     /**
      * Returns a delete request
      * @param element The element to delete
      * @return A delete request
      */
-    BaseRequest delete(E element);
+    HttpRequest<?> delete(E element);
 }

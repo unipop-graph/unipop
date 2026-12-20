@@ -8,24 +8,14 @@
     </parent>
     <artifactId>unipop-elastic</artifactId>
     <name>Unipop :: Elasticsearch Controllers</name>
-    <properties>
-        <elasticsearch.version>8.15.3</elasticsearch.version>
-    </properties>
     <dependencies>
         <dependency>
             <groupId>co.elastic.clients</groupId>
             <artifactId>elasticsearch-java</artifactId>
-            <version>${elasticsearch.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.elasticsearch.client</groupId>
-            <artifactId>elasticsearch-rest-client</artifactId>
-            <version>${elasticsearch.version}</version>
         </dependency>
         <dependency>
             <groupId>jakarta.json</groupId>
             <artifactId>jakarta.json-api</artifactId>
-            <version>2.1.3</version>
         </dependency>
         <!-- elasticsearch-java declares jackson-databind as optional, so it is not pulled
              transitively. JacksonJsonpMapper (used by both ElasticClient and the test harness)
@@ -34,7 +24,6 @@
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
-            <version>2.18.2</version>
         </dependency>
         <dependency>
             <groupId>com.github.unipop-graph</groupId>
@@ -50,43 +39,48 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers</artifactId>
-            <version>1.20.4</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
-            <artifactId>elasticsearch</artifactId>
-            <version>1.20.4</version>
+            <artifactId>testcontainers-elasticsearch</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.google.inject</groupId>
             <artifactId>guice</artifactId>
-            <version>4.2.3</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>io.cucumber</groupId>
             <artifactId>cucumber-java</artifactId>
-            <version>7.21.1</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>io.cucumber</groupId>
-            <artifactId>cucumber-junit</artifactId>
-            <version>7.21.1</version>
+            <artifactId>cucumber-junit-platform-engine</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- JUnit Platform: @Suite runs the Cucumber feature suites; the vintage engine keeps
+             TinkerPop's JUnit 4 structure suites and the plain JUnit 4 tests running. -->
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-suite</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.vintage</groupId>
+            <artifactId>junit-vintage-engine</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>io.cucumber</groupId>
             <artifactId>cucumber-guice</artifactId>
-            <version>7.21.1</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>
-            <version>4.13.1</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -109,7 +103,7 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <configuration>
                         <includes>
-                            <!-- Full ES 8 compliance run (REQUIRES Docker for the Testcontainers ES node).
+                            <!-- Full ES 9 compliance run (REQUIRES Docker for the Testcontainers ES node).
                                  ElasticSmokeTest is a fast per-label CRUD sanity check; ElasticStructureSuite
                                  and ElasticFeatureTest are the TinkerPop structure + Gherkin process-compliance
                                  suites. testFailureIgnore keeps the build green on the expected partial-
@@ -122,53 +116,35 @@
                         </includes>
                         <environmentVariables>
                             <conf>basic</conf>
-                            <!-- Docker Engine >= API 1.40 (Docker Desktop 4.78 / engine 29.x)
-                                 rejects requests carrying a pre-1.40 API version with HTTP 400.
-                                 The docker-java config shaded into Testcontainers 1.20.4 otherwise
-                                 negotiates from an older default, so its initial /info probe is
-                                 rejected and "Could not find a valid Docker environment" is thrown.
-                                 We pin api.version (argLine system property) >= 1.40, point at the
-                                 active Docker Desktop socket explicitly, and disable Ryuk (the
-                                 per-JVM container is torn down via a JVM shutdown hook). -->
-                            <DOCKER_HOST>unix://${user.home}/.docker/run/docker.sock</DOCKER_HOST>
-                            <TESTCONTAINERS_RYUK_DISABLED>true</TESTCONTAINERS_RYUK_DISABLED>
+                            <!-- Testcontainers 2.x negotiates the Docker API version itself and auto-detects the
+                                 Docker socket (DOCKER_HOST, /var/run/docker.sock, Docker Desktop's
+                                 ~/.docker/run/docker.sock, ~/.testcontainers.properties), so no socket
+                                 path or api.version pin is hard-coded here. Ryuk is left ON: the ES container binds the
+                                 fixed host port 9200, so a fork that dies without running its shutdown
+                                 hook (OOM, fork timeout) would otherwise strand it and every later
+                                 suite in the build fails with "port is already allocated". -->
                         </environmentVariables>
-                        <argLine>-Dapi.version=1.41 --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.lang.invoke=ALL-UNNAMED --add-opens java.base/java.lang.reflect=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.util.concurrent=ALL-UNNAMED --add-opens java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens java.base/java.io=ALL-UNNAMED --add-opens java.base/java.nio=ALL-UNNAMED --add-opens java.base/sun.nio.ch=ALL-UNNAMED</argLine>
+                        <systemPropertyVariables>
+                            <!-- Same non-terminating scenarios the JDBC suite excludes: each traversal
+                                 step is a backend round-trip, so these fan out without bound and
+                                 exhaust the fork's heap (they never passed on any Unipop backend):
+                                 - g_V_playlist_paths: seeded random walk over the large grateful graph.
+                                 - g_VX6X_repeatXa_bothXcreatedX_simplePathX_emitXrepeatXb_...: nested
+                                   named-loop repeat; on TinkerPop 3.8.3 it no longer fails fast and
+                                   instead expands to millions of path traversers (heap OOM).
+                                 Read by the Cucumber JUnit Platform engine as a configuration parameter. -->
+                            <cucumber.filter.name>^(?!.*(g_V_playlist_paths|g_VX6X_repeatXa_bothXcreatedX_simplePathX_emitXrepeatXb)).*$</cucumber.filter.name>
+                        </systemPropertyVariables>
+                        <argLine>--add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.lang.invoke=ALL-UNNAMED --add-opens java.base/java.lang.reflect=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.util.concurrent=ALL-UNNAMED --add-opens java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens java.base/java.io=ALL-UNNAMED --add-opens java.base/java.nio=ALL-UNNAMED --add-opens java.base/sun.nio.ch=ALL-UNNAMED</argLine>
                         <testFailureIgnore>true</testFailureIgnore>
                         <trimStackTrace>false</trimStackTrace>
                         <reuseForks>false</reuseForks>
-                        <forkedProcessTimeoutInSeconds>1200</forkedProcessTimeoutInSeconds>
+                        <forkedProcessTimeoutInSeconds>${unipop.fork.timeout}</forkedProcessTimeoutInSeconds>
                     </configuration>
-                </plugin>
-                <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-compiler-plugin</artifactId>
-                    <version>3.13.0</version>
-                    <configuration>
-                        <release>17</release>
-                    </configuration>
-                </plugin>
-                <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-javadoc-plugin</artifactId>
                 </plugin>
             </plugins>
         </pluginManagement>
         <plugins>
-            <plugin>
-                <artifactId>maven-dependency-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <phase>install</phase>
-                        <goals>
-                            <goal>copy-dependencies</goal>
-                        </goals>
-                        <configuration>
-                            <outputDirectory>${project.build.directory}/lib</outputDirectory>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>

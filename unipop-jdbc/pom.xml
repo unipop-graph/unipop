@@ -12,25 +12,29 @@
         <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-dbcp2</artifactId>
-            <version>2.12.0</version>
         </dependency>
         <!-- Embedded PostgreSQL for tests (real Postgres binary, no Docker). -->
         <dependency>
             <groupId>io.zonky.test</groupId>
             <artifactId>embedded-postgres</artifactId>
-            <version>2.0.7</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- embedded-postgres only pulls amd64 binaries transitively; add the arm64 builds so
+             Apple Silicon and ARM Linux run natively. Versions come from the binaries BOM, so
+             every platform tests against the same Postgres release. -->
+        <dependency>
+            <groupId>io.zonky.test.postgres</groupId>
+            <artifactId>embedded-postgres-binaries-darwin-arm64v8</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>io.zonky.test.postgres</groupId>
-            <artifactId>embedded-postgres-binaries-darwin-arm64v8</artifactId>
-            <version>16.4.0</version>
+            <artifactId>embedded-postgres-binaries-linux-arm64v8</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
-            <version>42.7.4</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -41,12 +45,10 @@
         <dependency>
             <groupId>org.jooq</groupId>
             <artifactId>jooq</artifactId>
-            <version>3.19.15</version>
         </dependency>
         <dependency>
             <groupId>org.xerial</groupId>
             <artifactId>sqlite-jdbc</artifactId>
-            <version>3.46.1.3</version>
         </dependency>
         <!-- TinkerPop 3.8 Gherkin/Cucumber feature-test harness (process compliance).
              gremlin-test + cucumber-* arrive transitively via unipop-core; guice is
@@ -54,31 +56,38 @@
         <dependency>
             <groupId>com.google.inject</groupId>
             <artifactId>guice</artifactId>
-            <version>4.2.3</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>io.cucumber</groupId>
             <artifactId>cucumber-java</artifactId>
-            <version>7.21.1</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>io.cucumber</groupId>
-            <artifactId>cucumber-junit</artifactId>
-            <version>7.21.1</version>
+            <artifactId>cucumber-junit-platform-engine</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- JUnit Platform: @Suite runs the Cucumber feature suites; the vintage engine keeps
+             TinkerPop's JUnit 4 structure suites and the plain JUnit 4 tests running. -->
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-suite</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.vintage</groupId>
+            <artifactId>junit-vintage-engine</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>io.cucumber</groupId>
             <artifactId>cucumber-guice</artifactId>
-            <version>7.21.1</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>
-            <version>4.13.1</version>
             <scope>test</scope>
         </dependency>
         <!-- Provides TinkerGraph so subgraph() scenarios can materialize their subgraph
@@ -87,7 +96,6 @@
         <dependency>
             <groupId>org.apache.tinkerpop</groupId>
             <artifactId>tinkergraph-gremlin</artifactId>
-            <version>3.8.1</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -103,18 +111,6 @@
             </testResource>
         </testResources>
         <directory>${basedir}/target</directory>
-        <pluginManagement>
-            <plugins>
-                <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-compiler-plugin</artifactId>
-                    <version>3.13.0</version>
-                    <configuration>
-                        <release>${maven.compiler.release}</release>
-                    </configuration>
-                </plugin>
-            </plugins>
-        </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -141,17 +137,21 @@
                         <include>**/JdbcTypedColumnIndexTest.java</include>
                         <include>**/JdbcPathSearchTest.java</include>
                         <include>**/JdbcRangeOrderTest.java</include>
+                        <include>**/JdbcRangePushdownTest.java</include>
+                        <include>**/JdbcUnboundedAdjacencyTest.java</include>
+                        <include>**/JdbcCollectionCompareTest.java</include>
+                        <include>**/JdbcUnionTest.java</include>
+                        <include>**/JdbcJoinPushdownTest.java</include>
+                        <include>**/TranslatorAliasTest.java</include>
+                        <include>**/JdbcProfileTest.java</include>
                     </includes>
                     <environmentVariables>
                         <conf>basic</conf>
                     </environmentVariables>
                     <systemPropertyVariables>
-                        <!-- Cucumber capability-tag exclusions (mirror of JdbcFeatureTest's
-                             @CucumberOptions.tags). Supplying cucumber.filter.name as a system
-                             property makes Cucumber read filters from properties, so the tag
-                             expression must be supplied here too or the annotation's exclusions
-                             are dropped. Only affects the Cucumber runner; JUnit suites ignore it. -->
-                        <cucumber.filter.tags>not @GraphComputerOnly and not @AllowNullPropertyValues and not @MultiProperties and not @MetaProperties and not @UserSuppliedVertexIds and not @UserSuppliedEdgeIds and not @UserSuppliedVertexPropertyIds and not @AllowListPropertyValues and not @AllowSetPropertyValues and not @AllowMapPropertyValues and not @AllowUUIDPropertyValues and not @AllowDateTimePropertyValues and not @TinkerServiceRegistry and not @StepRead</cucumber.filter.tags>
+                        <!-- Read by the Cucumber JUnit Platform engine as a configuration parameter
+                             (JVM system properties are inherited by the @Suite). Tag exclusions live
+                             on JdbcFeatureTest's @ConfigurationParameter. -->
                         <!-- Exclude two scenarios that are effectively non-terminating on a
                              DB-backed provider (per traversal step = a DB round-trip), so they hang
                              the whole fork. Both error/hang on this provider and cannot pass, so
@@ -175,41 +175,8 @@
                     <!-- Run each test class in its own JVM so the Cucumber feature suite's
                          resources cannot leak into the structure suite, and cap a hung fork. -->
                     <reuseForks>false</reuseForks>
-                    <forkedProcessTimeoutInSeconds>1200</forkedProcessTimeoutInSeconds>
+                    <forkedProcessTimeoutInSeconds>${unipop.fork.timeout}</forkedProcessTimeoutInSeconds>
                 </configuration>
-            </plugin>
-            <plugin>
-                <artifactId>maven-enforcer-plugin</artifactId>
-                <version>3.5.0</version>
-                <executions>
-                    <execution>
-                        <id>enforce-all</id>
-                        <goals>
-                            <goal>enforce</goal>
-                        </goals>
-                        <configuration>
-                            <rules>
-                                <requireJavaVersion>
-                                    <version>[17,)</version>
-                                </requireJavaVersion>
-                            </rules>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <artifactId>maven-dependency-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <phase>install</phase>
-                        <goals>
-                            <goal>copy-dependencies</goal>
-                        </goals>
-                        <configuration>
-                            <outputDirectory>${project.build.directory}/lib</outputDirectory>
-                        </configuration>
-                    </execution>
-                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

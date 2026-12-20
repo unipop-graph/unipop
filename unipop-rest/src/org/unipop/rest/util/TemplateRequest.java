@@ -1,9 +1,9 @@
 package org.unipop.rest.util;
 
-import com.mashape.unirest.http.Unirest;
-import com.mashape.unirest.request.BaseRequest;
-import com.mashape.unirest.request.GetRequest;
-import com.mashape.unirest.request.HttpRequestWithBody;
+import kong.unirest.core.Unirest;
+import kong.unirest.core.HttpRequest;
+import kong.unirest.core.GetRequest;
+import kong.unirest.core.HttpRequestWithBody;
 import com.samskivert.mustache.Template;
 
 import java.util.List;
@@ -29,7 +29,7 @@ public class TemplateRequest {
         this.field = field;
     }
 
-    public BaseRequest execute(String baseUrl, Object urlMap, Object bodyMap){
+    public HttpRequest<?> execute(String baseUrl, Object urlMap, Object bodyMap){
         switch (method.toUpperCase()){
             case "GET":
                 return executeGet(baseUrl, urlMap, bodyMap);
@@ -50,32 +50,43 @@ public class TemplateRequest {
         return urlTemplate != null;
     }
 
-    private BaseRequest executeDelete(String baseUrl, Object urlMap, Object bodyMap) {
-        HttpRequestWithBody delete = Unirest.delete(baseUrl + urlTemplate.execute(urlMap));
+    private HttpRequest<?> executeDelete(String baseUrl, Object urlMap, Object bodyMap) {
+        HttpRequestWithBody delete = Unirest.delete(url(baseUrl, urlTemplate.execute(urlMap)));
         if (bodyTemplate != null)
             return delete.body(bodyTemplate.execute(bodyMap));
         return delete;
     }
 
-    private BaseRequest executePatch(String baseUrl, Object urlMap, Object bodyMap) {
-        return Unirest.patch(baseUrl + urlTemplate.execute(urlMap)).body(bodyTemplate.execute(bodyMap));
+    private HttpRequest<?> executePatch(String baseUrl, Object urlMap, Object bodyMap) {
+        return Unirest.patch(url(baseUrl, urlTemplate.execute(urlMap))).body(bodyTemplate.execute(bodyMap));
     }
 
-    private BaseRequest executePut(String baseUrl, Object urlMap, Object bodyMap) {
-        return Unirest.put(baseUrl + urlTemplate.execute(urlMap)).header("Content-type", "application/json").body(bodyTemplate.execute(bodyMap));
+    private HttpRequest<?> executePut(String baseUrl, Object urlMap, Object bodyMap) {
+        return Unirest.put(url(baseUrl, urlTemplate.execute(urlMap))).header("Content-type", "application/json").body(bodyTemplate.execute(bodyMap));
     }
 
-    private BaseRequest executePost(String baseUrl, Object urlMap, Object bodyMap) {
-        return Unirest.post(baseUrl + urlTemplate.execute(urlMap)).header("Content-type", "application/json").body(bodyTemplate.execute(bodyMap));
+    private HttpRequest<?> executePost(String baseUrl, Object urlMap, Object bodyMap) {
+        return Unirest.post(url(baseUrl, urlTemplate.execute(urlMap))).header("Content-type", "application/json").body(bodyTemplate.execute(bodyMap));
     }
 
-    private BaseRequest executeGet(String baseUrl, Object urlMap, Object bodyMap) {
-        GetRequest getRequest = Unirest.get(baseUrl + urlTemplate.execute(urlMap));
+    private HttpRequest<?> executeGet(String baseUrl, Object urlMap, Object bodyMap) {
+        GetRequest getRequest = Unirest.get(url(baseUrl, urlTemplate.execute(urlMap)));
         Map<String, Object> map = (Map<String, Object>) bodyMap;
         if (field == null || !map.containsKey("predicates"))
             return getRequest;
         return getRequest
                 .queryString(field,
                         bodyTemplate.execute(bodyMap).replace("\n", "").replace("\r", "").replace("\t", ""));
+    }
+
+    /** Join base URL and path with exactly one '/': a configured baseUrl ending in '/' plus a template
+     *  url starting with '/' produced "//path", which Elasticsearch 9 no longer routes (no handler found). */
+    static String url(String baseUrl, String path) {
+        if (baseUrl == null || baseUrl.isEmpty()) return path;
+        if (path == null || path.isEmpty()) return baseUrl;
+        boolean baseSlash = baseUrl.endsWith("/"), pathSlash = path.startsWith("/");
+        if (baseSlash && pathSlash) return baseUrl + path.substring(1);
+        if (!baseSlash && !pathSlash) return baseUrl + "/" + path;
+        return baseUrl + path;
     }
 }

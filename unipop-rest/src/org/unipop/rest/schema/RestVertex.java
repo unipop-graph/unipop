@@ -1,6 +1,6 @@
 package org.unipop.rest.schema;
 
-import com.mashape.unirest.request.BaseRequest;
+import kong.unirest.core.HttpRequest;
 import org.apache.tinkerpop.gremlin.structure.Direction;
 import org.apache.tinkerpop.gremlin.structure.Vertex;
 import org.json.JSONException;
@@ -49,7 +49,7 @@ public class RestVertex extends AbstractRestSchema<Vertex> implements RestVertex
     }
 
     @Override
-    public BaseRequest getSearch(DeferredVertexQuery query) {
+    public HttpRequest<?> getSearch(DeferredVertexQuery query) {
         int limit = query.getOrders() == null || query.getOrders().size() > 0 ? -1 : query.getLimit();
         PredicatesHolder predicatesHolder = toPredicates(query.getVertices());
         return createSearch(predicatesHolder, limit);

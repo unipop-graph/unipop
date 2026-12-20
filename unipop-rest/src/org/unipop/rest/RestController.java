@@ -1,9 +1,9 @@
 package org.unipop.rest;
 
-import com.mashape.unirest.http.HttpResponse;
-import com.mashape.unirest.http.JsonNode;
-import com.mashape.unirest.http.exceptions.UnirestException;
-import com.mashape.unirest.request.BaseRequest;
+import kong.unirest.core.HttpResponse;
+import kong.unirest.core.JsonNode;
+import kong.unirest.core.UnirestException;
+import kong.unirest.core.HttpRequest;
 import org.apache.tinkerpop.gremlin.structure.Edge;
 import org.apache.tinkerpop.gremlin.structure.Element;
 import org.apache.tinkerpop.gremlin.structure.Vertex;
@@ -73,11 +73,11 @@ public class RestController implements SimpleController {
 
     @Override
     public Iterator<Edge> search(SearchVertexQuery uniQuery) {
-        RestCollector<RestEdgeSchema, BaseRequest, Edge> collector =
+        RestCollector<RestEdgeSchema, HttpRequest<?>, Edge> collector =
                 new RestCollector<>(schema -> schema.getSearch(uniQuery),
                         (schema, result) -> schema.parseResults(result, uniQuery));
 
-        Map<RestEdgeSchema, BaseRequest> schemas = edgeSchemas.stream()
+        Map<RestEdgeSchema, HttpRequest<?>> schemas = edgeSchemas.stream()
                 .filter(schema -> this.traversalFilter.filter(schema, uniQuery.getTraversal())).collect(collector);
 
         return search(uniQuery, schemas, collector);
@@ -85,11 +85,11 @@ public class RestController implements SimpleController {
 
     @Override
     public <E extends Element> Iterator<E> search(SearchQuery<E> uniQuery) {
-        RestCollector<RestSchema<E>, BaseRequest, E> collector =
+        RestCollector<RestSchema<E>, HttpRequest<?>, E> collector =
                 new RestCollector<>(schema -> schema.getSearch(uniQuery),
                         (schema, result) -> schema.parseResults(result, uniQuery));
         Set<? extends RestSchema<E>> schemas = getSchemas(uniQuery.getReturnType());
-        Map<RestSchema<E>, BaseRequest> collect = schemas.stream()
+        Map<RestSchema<E>, HttpRequest<?>> collect = schemas.stream()
                 .filter(schema -> this.traversalFilter.filter(schema,uniQuery.getTraversal())).collect(collector);
         return search(uniQuery, collect, collector);
     }
@@ -97,10 +97,10 @@ public class RestController implements SimpleController {
 
     @Override
     public void fetchProperties(DeferredVertexQuery uniQuery) {
-        RestCollector<RestVertexSchema, BaseRequest, Vertex> collector =
+        RestCollector<RestVertexSchema, HttpRequest<?>, Vertex> collector =
                 new RestCollector<>(schema -> schema.getSearch(uniQuery),
                         (schema, result) -> schema.parseResults(result, uniQuery));
-        Map<RestVertexSchema, BaseRequest> schemas = vertexSchemas.stream()
+        Map<RestVertexSchema, HttpRequest<?>> schemas = vertexSchemas.stream()
                 .filter(schema -> this.traversalFilter.filter(schema,uniQuery.getTraversal())).collect(collector);
         Iterator<Vertex> iterator = search(uniQuery, schemas, collector);
         Map<Object, DeferredVertex> vertexMap = uniQuery.getVertices().stream()
@@ -116,7 +116,7 @@ public class RestController implements SimpleController {
         uniQuery.getElements().forEach(element -> {
             Set<? extends RestSchema<Element>> schemas = getSchemas(element.getClass());
             for (RestSchema<Element> schema : schemas) {
-                BaseRequest delete = schema.delete(element);
+                HttpRequest<?> delete = schema.delete(element);
                 try {
                     HttpResponse<JsonNode> jsonNodeHttpResponse = delete.asJson();
                     if(jsonNodeHttpResponse.getStatus() == 200)
@@ -133,7 +133,7 @@ public class RestController implements SimpleController {
         UniVertex vertex = new UniVertex(uniQuery.getProperties(), null, graph);
         for (RestVertexSchema vertexSchema : vertexSchemas) {
             try {
-                BaseRequest baseRequest = vertexSchema.addElement(vertex);
+                HttpRequest<?> baseRequest = vertexSchema.addElement(vertex);
                 if (baseRequest == null)
                     return vertex;
                 baseRequest.asJson();
@@ -152,7 +152,7 @@ public class RestController implements SimpleController {
         Set<? extends RestSchema<E>> schemas = getSchemas(element.getClass());
         for (RestSchema<E> schema : schemas) {
             try {
-                BaseRequest baseRequest = schema.addElement(element);
+                HttpRequest<?> baseRequest = schema.addElement(element);
                 if (baseRequest == null)
                     return;
                 baseRequest.asJson();
@@ -176,7 +176,7 @@ public class RestController implements SimpleController {
                 graph);
         for (RestEdgeSchema edgeSchema : edgeSchemas) {
             try {
-                BaseRequest baseRequest = edgeSchema.addElement(edge);
+                HttpRequest<?> baseRequest = edgeSchema.addElement(edge);
                 if (baseRequest == null)
                     return edge;
                 baseRequest.asJson();
@@ -189,7 +189,7 @@ public class RestController implements SimpleController {
         return edge;
     }
 
-    private <E extends Element, S extends RestSchema<E>> Iterator<E> search(UniQuery query, Map<S, BaseRequest> schemas, RestCollector<S, BaseRequest, E> collector) {
+    private <E extends Element, S extends RestSchema<E>> Iterator<E> search(UniQuery query, Map<S, HttpRequest<?>> schemas, RestCollector<S, HttpRequest<?>, E> collector) {
 
         if (schemas.size() == 0) return EmptyIterator.instance();
         logger.debug("Preparing search. Schemas: {}", schemas);

@@ -2,7 +2,7 @@ _**`This project is in active development. A stable version will be released soo
 
 # <img src="https://raw.githubusercontent.com/rmagen/unipop/master/docs/images/unipop-logo.png" width=70 style="vertical-align:middle;"> <span style="vertical-align:middle;">Unipop</span>
 
-**Requires Java 17+** · Built on [Apache TinkerPop](http://tinkerpop.apache.org/) **3.8.1**
+**Requires Java 21+** · Built on [Apache TinkerPop](http://tinkerpop.apache.org/) **3.8.3**
 
 > Analyze data from **multiple sources** using the [power of
 **graphs**](https://academy.datastax.com/resources/getting-started-graph-databases).
@@ -52,37 +52,45 @@ Unipop utilizes this to implement different performance optimizations.
 
 ## Modules
 
-Unipop is a Maven multi-module project (Java 17, Apache TinkerPop 3.8.1):
+Unipop is a Maven multi-module project (Java 21, Apache TinkerPop 3.8.3):
 
 | Module | Description |
 |--------|-------------|
 | `unipop-core` | Federation engine: the `UniGraph` implementation, query translation, and TinkerPop traversal strategies. |
 | `unipop-jdbc` | JDBC / SQL source provider (verified against **PostgreSQL**). |
-| `unipop-elastic` | Elasticsearch source provider (**Elasticsearch 8.x**, via the Elasticsearch Java API Client). |
+| `unipop-elastic` | Elasticsearch source provider (**Elasticsearch 9.x**, via the Elasticsearch Java API Client). |
 | `unipop-rest` | HTTP / templated-REST source provider (built on the Elasticsearch provider). |
 | `unipop-test` | Cross-backend integration tests. |
 
 ## Building & Testing
 
-Requires **JDK 17** and **Maven 3.9+**.
+Requires **JDK 21+**. Maven is provided by the bundled wrapper (`./mvnw`, Maven 3.10); a
+system Maven 3.9+ works too. All dependency and plugin versions live in the root `pom.xml`
+(`<properties>` + `<dependencyManagement>`).
 
 ```bash
-# JDK 17 must be the active JDK (e.g. Homebrew keg-only openjdk@17):
-export JAVA_HOME=/opt/homebrew/opt/openjdk@17
+# Any JDK 21+ on PATH / JAVA_HOME. With mise, `mise install` uses the repo's mise.toml.
+# (Homebrew: export JAVA_HOME=/opt/homebrew/opt/openjdk@21)
 
 # Build all modules (skip tests for a fast build):
-mvn clean install -DskipTests
+./mvnw clean install -DskipTests
 
 # Run a module's test suite:
-mvn -pl unipop-jdbc test        # JDBC/PostgreSQL
-mvn -pl unipop-elastic test     # Elasticsearch
+./mvnw -pl unipop-core test        # unit tests
+./mvnw -pl unipop-jdbc test        # JDBC/PostgreSQL (no Docker)
+./mvnw -pl unipop-elastic test     # Elasticsearch (Docker)
 ```
 
-The test suites run against real backends, provisioned automatically — no manual
-setup or Docker image pulls required beyond a running Docker daemon for Elasticsearch:
+The test suites run against real backends, provisioned automatically:
 
-- **JDBC** uses an embedded PostgreSQL (`io.zonky.test:embedded-postgres`, no Docker).
-- **Elasticsearch / REST** use [Testcontainers](https://testcontainers.com/) (Docker required).
+- **JDBC** uses an embedded PostgreSQL (`io.zonky.test:embedded-postgres`, no Docker). The
+  binaries BOM selects the right Postgres build for the host OS/arch (Linux, macOS, Windows).
+- **Elasticsearch / REST / integration** use [Testcontainers](https://testcontainers.com/) and
+  need a running Docker-compatible daemon. The socket is auto-detected (`DOCKER_HOST`,
+  `/var/run/docker.sock`, Docker Desktop, `~/.testcontainers.properties`).
+  - `-Dunipop.es.heap=512m` caps the Elasticsearch container's JVM heap (Testcontainers
+    defaults to 2 GB — lower it on small VMs/CI runners).
+  - `-Dunipop.es.image=docker.elastic.co/elasticsearch/elasticsearch:<9.x>` tests another server version.
 
 TinkerPop process compliance is exercised via the shared Gherkin/Cucumber `.feature`
 suites (`*FeatureTest`); structure compliance via the `*StructureSuite` classes. As a

@@ -1,10 +1,10 @@
 package org.unipop.rest.schema;
 
-import com.mashape.unirest.http.exceptions.UnirestException;
-import com.mashape.unirest.http.HttpResponse;
-import com.mashape.unirest.http.JsonNode;
-import com.mashape.unirest.request.BaseRequest;
-import org.apache.commons.lang.math.NumberUtils;
+import kong.unirest.core.UnirestException;
+import kong.unirest.core.HttpResponse;
+import kong.unirest.core.JsonNode;
+import kong.unirest.core.HttpRequest;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.tinkerpop.gremlin.structure.Element;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -67,12 +67,12 @@ public abstract class AbstractRestSchema<E extends Element> extends AbstractElem
     }
 
     @Override
-    public BaseRequest getSearch(SearchQuery<E> query) {
+    public HttpRequest<?> getSearch(SearchQuery<E> query) {
         int limit = query.getOrders() == null || query.getOrders().size() > 0 ? -1 : query.getLimit();
         return createSearch(this.toPredicates(query.getPredicates()), limit);
     }
 
-    protected BaseRequest createSearch(PredicatesHolder predicatesHolder, int limit) {
+    protected HttpRequest<?> createSearch(PredicatesHolder predicatesHolder, int limit) {
         if (limit == -1)
             limit = maxResultSize;
         else
@@ -81,7 +81,7 @@ public abstract class AbstractRestSchema<E extends Element> extends AbstractElem
 
         Map<String, Object> urlMap = new HashMap<>();
         urlMap.put("resource", resource);
-        BaseRequest request = templateHolder.getSearch().execute(baseUrl, urlMap, predicates);
+        HttpRequest<?> request = templateHolder.getSearch().execute(baseUrl, urlMap, predicates);
 
         try {
             if (bulk.size() > 0)
@@ -103,7 +103,9 @@ public abstract class AbstractRestSchema<E extends Element> extends AbstractElem
     @Override
     public List<E> parseResults(HttpResponse<JsonNode> result, PredicateQuery query) {
         String[] path = resultPath.split("\\.");
-        JSONObject object = result.getBody().getObject();
+        // Unirest 4's JsonNode carries its own JSON types; re-parse into org.json, which the
+        // result-path/field extraction below is written against.
+        JSONObject object = new JSONObject(result.getBody().toString());
         JSONArray results = null;
         for (int i = 0; i < path.length; i++) {
             if (i == path.length - 1)
@@ -125,7 +127,7 @@ public abstract class AbstractRestSchema<E extends Element> extends AbstractElem
                         data = ((JSONObject) data).opt(key);
                 }
                 if (data != null) {
-                    if (!NumberUtils.isNumber(data.toString()))
+                    if (!NumberUtils.isCreatable(data.toString()))
                         fieldsMap.put(field, data);
                     else {
                         Number number = NumberUtils.createNumber(data.toString());
@@ -145,7 +147,7 @@ public abstract class AbstractRestSchema<E extends Element> extends AbstractElem
     protected abstract E create(Map<String, Object> fields);
 
     private void runBulk(){
-        BaseRequest bulk = templateHolder.getBulk().execute(baseUrl, Collections.singletonMap("resource", this.resource), Collections.singletonMap("bulk", this.bulk));
+        HttpRequest<?> bulk = templateHolder.getBulk().execute(baseUrl, Collections.singletonMap("resource", this.resource), Collections.singletonMap("bulk", this.bulk));
         try {
             bulk.asJson();
             this.bulk.clear();
@@ -155,7 +157,7 @@ public abstract class AbstractRestSchema<E extends Element> extends AbstractElem
     }
 
     @Override
-    public BaseRequest addElement(E element) throws NoSuchElementException{
+    public HttpRequest<?> addElement(E element) throws NoSuchElementException{
         Map<String, Object> fields = toFields(element);
         if (fields == null) throw new NoSuchElementException();
         Map<String, Object> stringObjectMap = fields
@@ -170,7 +172,7 @@ public abstract class AbstractRestSchema<E extends Element> extends AbstractElem
         return insertElement(urlMap, stringObjectMap);
     }
 
-    protected BaseRequest insertElement(Map<String, Object> urlMap, Map<String, Object> object){
+    protected HttpRequest<?> insertElement(Map<String, Object> urlMap, Map<String, Object> object){
         if (templateHolder.isBulk()){
             Map<String, Object> insert = new HashMap<>();
             insert.put("object", Collections.singletonMap("prop", object.entrySet()));
@@ -187,7 +189,7 @@ public abstract class AbstractRestSchema<E extends Element> extends AbstractElem
     }
 
     @Override
-    public BaseRequest delete(E element) {
+    public HttpRequest<?> delete(E element) {
         if(templateHolder.isDelete()) {
             Map<String, Object> fields = toFields(element);
             if (fields == null) throw new NoSuchElementException();

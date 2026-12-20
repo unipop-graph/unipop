@@ -3,9 +3,8 @@ package org.unipop.elastic.suite;
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.ExpandWildcard;
 import co.elastic.clients.json.jackson.JacksonJsonpMapper;
-import co.elastic.clients.transport.rest_client.RestClientTransport;
-import org.apache.http.HttpHost;
-import org.elasticsearch.client.RestClient;
+import co.elastic.clients.transport.rest5_client.Rest5ClientTransport;
+import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
 import org.testcontainers.elasticsearch.ElasticsearchContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -15,7 +14,19 @@ import java.util.List;
 /** One Testcontainers ES 8 node per JVM (mirrors jdbc's EmbeddedPostgresServer). */
 public final class EmbeddedElasticsearchServer {
 
-    public static final String IMAGE = "docker.elastic.co/elasticsearch/elasticsearch:8.15.3";
+    /** ES server image; override with -Dunipop.es.image=... (e.g. to test another 9.x). */
+    public static final String IMAGE = System.getProperty("unipop.es.image",
+            "docker.elastic.co/elasticsearch/elasticsearch:9.6.0");
+
+    /** Optional ES JVM heap, e.g. -Dunipop.es.heap=512m. Testcontainers otherwise pins a 2 GB
+     *  heap, which overcommits small CI runners / dev VMs (ES_JAVA_OPTS takes precedence). */
+    private static final String HEAP = System.getProperty("unipop.es.heap", "");
+
+    /** Container startup timeout in seconds (-Dunipop.es.startup.timeout). ES 9 boots slower than
+     *  ES 8 (entitlements agent, more modules); Testcontainers' 60s default is too tight on shared
+     *  CI runners and small VMs. */
+    private static final long STARTUP_TIMEOUT_SECONDS =
+            Long.getLong("unipop.es.startup.timeout", 180L);
 
     /** Fixed host port. The provider config files (and production ElasticClient built from them)
      *  use a hardcoded http://localhost:9200 address. UniGraph's ConfigurationControllerManager
@@ -26,7 +37,7 @@ public final class EmbeddedElasticsearchServer {
 
     private static volatile ElasticsearchContainer container;
     private static volatile ElasticsearchClient client;
-    private static volatile RestClient restClient;
+    private static volatile Rest5Client restClient;
 
     private EmbeddedElasticsearchServer() {}
 
@@ -36,14 +47,18 @@ public final class EmbeddedElasticsearchServer {
                 .withEnv("xpack.security.enabled", "false")
                 .withEnv("action.destructive_requires_name", "false")
                 .withEnv("discovery.type", "single-node");
+        c.withStartupTimeout(java.time.Duration.ofSeconds(STARTUP_TIMEOUT_SECONDS));
+        if (!HEAP.isBlank()) {
+            c.withEnv("ES_JAVA_OPTS", "-Xms" + HEAP + " -Xmx" + HEAP);
+        }
         // Bind container 9200 -> fixed host 9200 so the hardcoded localhost:9200 in the
         // provider config files resolves (see PORT javadoc above).
         c.setPortBindings(List.of(PORT + ":9200"));
         c.start();
         String host = c.getHost();
         int port = c.getMappedPort(9200);
-        RestClient rc = RestClient.builder(new HttpHost(host, port, "http")).build();
-        ElasticsearchClient ec = new ElasticsearchClient(new RestClientTransport(rc, new JacksonJsonpMapper()));
+        Rest5Client rc = Rest5Client.builder(java.net.URI.create("http://" + host + ":" + port)).build();
+        ElasticsearchClient ec = new ElasticsearchClient(new Rest5ClientTransport(rc, new JacksonJsonpMapper()));
         container = c;
         restClient = rc;
         client = ec;

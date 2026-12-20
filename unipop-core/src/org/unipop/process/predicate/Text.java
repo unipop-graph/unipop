@@ -1,7 +1,7 @@
 package org.unipop.process.predicate;
 
-import org.apache.commons.lang.NotImplementedException;
-import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.NotImplementedException;
+import org.apache.commons.text.similarity.LevenshteinDistance;
 import org.apache.tinkerpop.gremlin.process.traversal.P;
 import org.apache.tinkerpop.gremlin.process.traversal.PBiPredicate;
 
@@ -106,7 +106,7 @@ public class Text {
         FUZZY {
             @Override
             public boolean test(final Object first, final Object second) {
-                int levenshteinDistance = StringUtils.getLevenshteinDistance(second.toString(), first.toString());
+                int levenshteinDistance = LevenshteinDistance.getDefaultInstance().apply(second.toString(), first.toString());
                 if (levenshteinDistance <= 3)
                     return true;
                 return false;

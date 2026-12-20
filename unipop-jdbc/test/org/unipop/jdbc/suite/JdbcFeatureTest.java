@@ -4,11 +4,17 @@ import com.google.inject.AbstractModule;
 import com.google.inject.Guice;
 import com.google.inject.Stage;
 import io.cucumber.guice.CucumberModules;
-import io.cucumber.junit.Cucumber;
-import io.cucumber.junit.CucumberOptions;
 import org.apache.tinkerpop.gremlin.features.AbstractGuiceFactory;
 import org.apache.tinkerpop.gremlin.features.World;
-import org.junit.runner.RunWith;
+import org.junit.platform.suite.api.ConfigurationParameter;
+import org.junit.platform.suite.api.IncludeEngines;
+import org.junit.platform.suite.api.SelectClasspathResource;
+import org.junit.platform.suite.api.Suite;
+
+import static io.cucumber.junit.platform.engine.Constants.FILTER_TAGS_PROPERTY_NAME;
+import static io.cucumber.junit.platform.engine.Constants.GLUE_PROPERTY_NAME;
+import static io.cucumber.junit.platform.engine.Constants.OBJECT_FACTORY_PROPERTY_NAME;
+import static io.cucumber.junit.platform.engine.Constants.PLUGIN_PROPERTY_NAME;
 
 /**
  * Cucumber runner for the TinkerPop 3.8 process-compliance feature suite, executed against the
@@ -18,9 +24,14 @@ import org.junit.runner.RunWith;
  * graph computer, null/list/set/map/uuid/date-time property values, meta/multi-properties,
  * and user-supplied element ids.</p>
  */
-@RunWith(Cucumber.class)
-@CucumberOptions(
-        tags = "not @GraphComputerOnly " +
+@Suite
+@IncludeEngines("cucumber")
+@SelectClasspathResource("org/apache/tinkerpop/gremlin/test/features")
+@ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "org.apache.tinkerpop.gremlin.features")
+@ConfigurationParameter(key = OBJECT_FACTORY_PROPERTY_NAME, value = "org.unipop.jdbc.suite.JdbcFeatureTest$JdbcGuiceFactory")
+@ConfigurationParameter(key = PLUGIN_PROPERTY_NAME, value = "progress, junit:target/cucumber.xml")
+@ConfigurationParameter(key = FILTER_TAGS_PROPERTY_NAME, value =
+        "not @GraphComputerOnly " +
                 "and not @AllowNullPropertyValues " +
                 "and not @MultiProperties " +
                 "and not @MetaProperties " +
@@ -36,11 +47,7 @@ import org.junit.runner.RunWith;
                 // federation provider does not implement; and io().read() of on-disk graph files
                 // (not provisioned to this harness and not a federation capability).
                 "and not @TinkerServiceRegistry " +
-                "and not @StepRead",
-        glue = { "org.apache.tinkerpop.gremlin.features" },
-        objectFactory = JdbcFeatureTest.JdbcGuiceFactory.class,
-        features = { "classpath:/org/apache/tinkerpop/gremlin/test/features" },
-        plugin = { "progress", "junit:target/cucumber.xml" })
+                "and not @StepRead")
 public class JdbcFeatureTest {
 
     public static final class JdbcGuiceFactory extends AbstractGuiceFactory {

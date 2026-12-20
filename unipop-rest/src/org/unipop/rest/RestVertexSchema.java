@@ -1,6 +1,6 @@
 package org.unipop.rest;
 
-import com.mashape.unirest.request.BaseRequest;
+import kong.unirest.core.HttpRequest;
 import org.apache.tinkerpop.gremlin.structure.Vertex;
 import org.unipop.query.search.DeferredVertexQuery;
 import org.unipop.schema.element.VertexSchema;
@@ -14,5 +14,5 @@ public interface RestVertexSchema extends RestSchema<Vertex>, VertexSchema{
      * @param query The deferred vertex query
      * @return A HTTP request
      */
-    BaseRequest getSearch(DeferredVertexQuery query);
+    HttpRequest<?> getSearch(DeferredVertexQuery query);
 }

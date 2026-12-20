@@ -106,7 +106,7 @@ public class JdbcUuidTest {
     public void withEmbeddedTraversalSourcePushesDownUuidStringFilter() {
         g.addV("thing").property(T.id, "4").property("name", "d").property("ref", U2).next();
         Graph graph = g.getGraph();
-        GraphTraversalSource gStd = AnonymousTraversalSource.traversal().withEmbedded(graph);
+        GraphTraversalSource gStd = AnonymousTraversalSource.traversal().with(graph); // with(Graph) replaces the deprecated withEmbedded(Graph)
         assertEquals(1L, (long) gStd.V().has("ref", U2.toString()).count().next());
         assertEquals(1L, (long) gStd.V().has("ref", U2).count().next());
     }
