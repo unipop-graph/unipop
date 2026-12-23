@@ -459,6 +459,10 @@ checkout) nor `withRetry` (reconnect, and suppressed inside a transaction) bound
 wait, so without `lockTimeoutMillis` that is an unbounded hang rather than an error. Note
 the cap is PostgreSQL-only syntax; other dialects have no lock-wait bound.
 
+A statement also stops when its thread is interrupted, which is how Gremlin Server enforces
+`evaluationTimeout`: the statement is cancelled on the server within about 100 ms, is not
+retried, and the request fails with a timeout (598).
+
 Pool size deliberately keeps its default: every graph builds its own pool, so raising it
 here multiplies across graphs and exhausts the server's `max_connections` instead.
 

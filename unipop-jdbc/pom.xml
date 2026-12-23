@@ -141,6 +141,7 @@
                         <include>**/JdbcTypedColumnIndexTest.java</include>
                         <include>**/JdbcPathSearchTest.java</include>
                         <include>**/JdbcRangeOrderTest.java</include>
+                        <include>**/JdbcInterruptTest.java</include>
                     </includes>
                     <environmentVariables>
                         <conf>basic</conf>
