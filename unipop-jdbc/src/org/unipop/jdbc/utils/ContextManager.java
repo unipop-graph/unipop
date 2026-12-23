@@ -2,6 +2,7 @@ package org.unipop.jdbc.utils;
 
 import org.apache.commons.dbcp2.BasicDataSource;
 import org.apache.tinkerpop.shaded.jackson.databind.ObjectMapper;
+import org.apache.tinkerpop.gremlin.process.traversal.util.TraversalInterruptedException;
 import org.jooq.*;
 import org.jooq.conf.RenderNameCase;
 import org.jooq.conf.RenderQuotedNames;
@@ -106,7 +107,8 @@ public class ContextManager {
         settings.setRenderQuotedNames(RenderQuotedNames.NEVER);
         Configuration conf = new DefaultConfiguration().set(ds).set(dialect)
                 .set(settings)
-                .set(new DefaultExecuteListenerProvider(new TimingExecuterListener()));
+                .set(new DefaultExecuteListenerProvider(new TimingExecuterListener()),
+                        new DefaultExecuteListenerProvider(new InterruptExecuteListener()));
         this.jooqConfiguration = conf;
         this.context = DSL.using(conf);
     }
@@ -189,18 +191,29 @@ public class ContextManager {
      * spin forever when an operation persistently fails (e.g. an incompatible statement),
      * so the original cause is logged each attempt and rethrown after the cap rather than
      * hanging.
+     *
+     * A failure on an interrupted thread is never retried: the request it belongs to has been given up on,
+     * and InterruptExecuteListener has most likely cancelled the statement for that reason.
      */
     private <T> T withRetry(final String op, final java.util.function.Supplier<T> action) {
         // Never reconnect underneath an open transaction: rebuilding the DataSource would discard it and
         // re-run this one statement on a fresh auto-committing connection, tearing an atomic unit in half
         // and reporting success. A failure inside a transaction has to reach the caller so it can roll back.
-        if (isTransactionOpen()) return action.get();
+        if (isTransactionOpen()) {
+            try {
+                return action.get();
+            } catch (final RuntimeException e) {
+                throwIfInterrupted(e);
+                throw e;
+            }
+        }
 
         Exception last = null;
         for (int attempt = 1; attempt <= 4; attempt++) {
             try {
                 return action.get();
             } catch (final Exception e) {
+                throwIfInterrupted(e);
                 last = e;
                 logger.warn("jOOQ {} failed (attempt {}/4), reconnecting", op, attempt, e);
                 closeQuietly();
@@ -212,6 +225,17 @@ public class ContextManager {
             }
         }
         throw new IllegalStateException("jOOQ " + op + " failed after 4 attempts", last);
+    }
+
+    /**
+     * Clears the interrupt flag, as TinkerPop does wherever it throws this exception. The failure is attached
+     * as suppressed rather than as the cause because Gremlin Server recognises a timeout by the root cause.
+     */
+    private static void throwIfInterrupted(final Exception failure) {
+        if (!Thread.interrupted()) return;
+        TraversalInterruptedException interrupted = new TraversalInterruptedException();
+        interrupted.addSuppressed(failure);
+        throw interrupted;
     }
 
     public int execute(Query query) {
